@@ -30,7 +30,9 @@ import {
   createGameState,
   createInitialPlayers,
   createMarblesForPlayers,
+  findRejoinableBotSeatIndex,
   kickPlayerInState,
+  rejoinPlayerInState,
   rollDiceInState,
   syncPlayerArms,
 } from '../game/engine';
@@ -586,7 +588,7 @@ export class FirestoreMultiplayerClient implements MultiplayerTransport {
           : [];
 
         // Rejoin if already seated in this room (works in lobby, playing, or finished!)
-        if (memberUids.includes(uid)) {
+        if (memberUids.includes(uid) && state.players.some((p) => p.id === uid)) {
           return state;
         }
 
@@ -633,10 +635,37 @@ export class FirestoreMultiplayerClient implements MultiplayerTransport {
           };
         }
 
-        if (state.status !== 'lobby') {
-          throw new UserFacingRoomError(
-            'Esta partida ya comenzó. Pide un código nuevo para unirte.',
-          );
+        if (state.status === 'finished') {
+          throw new UserFacingRoomError('Esta partida ya terminó.');
+        }
+
+        // Rejoin an active match by reclaiming the player's vacated seat (or any open bot seat)
+        if (state.status === 'playing') {
+          if (memberUids.length >= state.players.length) {
+            throw new UserFacingRoomError(
+              'La sala está llena (todos los lugares están ocupados).',
+            );
+          }
+
+          const rejoined = rejoinPlayerInState(state, uid, guestName);
+          if (!rejoined) {
+            throw new UserFacingRoomError(
+              'La sala está llena (todos los lugares están ocupados).',
+            );
+          }
+
+          tx.update(roomRef, {
+            memberUids: [...memberUids, uid],
+            players: rejoined.state.players,
+            marbles: rejoined.state.marbles,
+            validMoves: rejoined.state.validMoves,
+            lastMove: rejoined.state.lastMove,
+            winnerId: rejoined.state.winnerId,
+            statusMessage: rejoined.state.statusMessage,
+            updatedAt: serverTimestamp(),
+          });
+
+          return rejoined.state;
         }
 
         if (memberUids.length >= 8) {
@@ -644,7 +673,7 @@ export class FirestoreMultiplayerClient implements MultiplayerTransport {
         }
 
         const nextPlayers = state.players.map((p) => ({ ...p }));
-        const firstBotIdx = nextPlayers.findIndex((p) => p.isBot);
+        const firstBotIdx = findRejoinableBotSeatIndex(nextPlayers, uid);
         let nextTarget = state.targetPlayerCount;
 
         if (firstBotIdx >= 0) {
@@ -770,7 +799,7 @@ export class FirestoreMultiplayerClient implements MultiplayerTransport {
 
         const nextHostUid =
           raw.hostUid === uid ? remaining[0] : String(raw.hostUid);
-        const replacementBotId = `bot-left-${uid.slice(0, 8)}`;
+        const replacementBotId = `bot-left-${uid.slice(0, 24)}`;
 
         const nextPlayers = state.players.map((p, idx) => {
           if (p.id === uid) {

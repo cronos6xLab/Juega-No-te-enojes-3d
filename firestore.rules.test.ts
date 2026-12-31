@@ -196,9 +196,14 @@ test('firestore.rules enforces all 12 Dirty Dozen security invariants statically
   assert.match(rules, /allow\s+list:\s*if\s+false;/);
   assert.match(rules, /hasOnly\(/);
   assert.match(rules, /hasAll\(/);
-  assert.match(rules, /existing\(\)\.status\s*!=\s*'finished'/);
+  assert.match(rules, /(?:existing\(\)|ex)\.status\s*!=\s*'finished'/);
   assert.match(rules, /request\.time/);
   assert.match(rules, /\/databases\/\$\(database\)\/documents\/rooms\/\$\(roomCode\)/);
   assert.match(rules, /get\(roomPath\(roomCode\)\)/);
   assert.match(rules, /isSeatInRoom\(roomCode,/);
+  // Mid-game player rejoin guard (+1 member, bounded by seat count, turn state immutable)
+  assert.match(rules, /inc\.memberUids\.size\(\)\s*==\s*ex\.memberUids\.size\(\)\s*\+\s*1/);
+  assert.match(rules, /inc\.memberUids\.size\(\)\s*<=\s*inc\.players\.size\(\)/);
+  assert.match(rules, /inc\.diff\(ex\)\.affectedKeys\(\)\.hasOnly\(\[/);
 });
+

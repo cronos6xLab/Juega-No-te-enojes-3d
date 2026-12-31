@@ -477,11 +477,34 @@ service cloud.firestore {
                           )
                     )
                   : (
-                      // Non-host member leaves mid-match
                       inc.status == 'playing' &&
                       sameRound(inc, ex) &&
-                      inc.memberUids.size() == ex.memberUids.size() - 1 &&
-                      ex.memberUids.toSet().hasAll(inc.memberUids.toSet())
+                      (
+                        // Non-host member leaves mid-match (-1 member)
+                        (inc.memberUids.size() == ex.memberUids.size() - 1 &&
+                          ex.memberUids.toSet().hasAll(inc.memberUids.toSet())) ||
+                        // Player rejoins mid-match (+1 member reclaiming an open bot seat)
+                        (inc.memberUids.size() == ex.memberUids.size() + 1 &&
+                          inc.memberUids.toSet().hasAll(ex.memberUids.toSet()) &&
+                          inc.memberUids.size() <= inc.players.size() &&
+                          inc.players.size() == ex.players.size() &&
+                          inc.marbles.size() == ex.marbles.size() &&
+                          inc.turnPhase == ex.turnPhase &&
+                          inc.currentPlayerIndex == ex.currentPlayerIndex &&
+                          inc.diceValue == ex.diceValue &&
+                          inc.diceRollSeq == ex.diceRollSeq &&
+                          inc.turnCount == ex.turnCount &&
+                          inc.diff(ex).affectedKeys().hasOnly([
+                            'memberUids',
+                            'players',
+                            'marbles',
+                            'validMoves',
+                            'lastMove',
+                            'winnerId',
+                            'statusMessage',
+                            'updatedAt'
+                          ]))
+                      )
                     )
               )
             : (

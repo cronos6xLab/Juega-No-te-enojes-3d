@@ -12,6 +12,8 @@ import {
   chooseBotMove,
   createGameState,
   createMarblesForPlayers,
+  findRejoinableBotSeatIndex,
+  rejoinPlayerInState,
   rollDiceInState,
   syncPlayerArms,
 } from './src/game/engine.ts';
@@ -443,11 +445,41 @@ function handleClientMessage(conn: ClientConn, msg: ClientMessage): void {
       });
       return;
     }
-    if (room.state.status !== 'lobby') {
+    if (room.state.status === 'finished') {
       conn.send({
         type: 'room:error',
-        message: 'Esta partida ya comenzó. Pide al anfitrión crear una nueva sala.',
+        message: 'Esta partida ya terminó.',
       });
+      return;
+    }
+
+    if (room.state.status === 'playing') {
+      removeClientFromRoom(conn);
+      const playerId = makePlayerId();
+      const humansCount = room.state.players.filter((p) => !p.isBot).length;
+      const name = sanitizeName(msg.playerName, `Jugador ${humansCount + 1}`);
+      const rejoined = rejoinPlayerInState(room.state, playerId, name);
+      if (!rejoined) {
+        conn.send({
+          type: 'room:error',
+          message: 'La sala está llena (todos los lugares están ocupados).',
+        });
+        return;
+      }
+
+      room.state = rejoined.state;
+      room.clients.set(playerId, conn);
+      conn.playerId = playerId;
+      conn.roomCode = code;
+      scheduleBotIfNeeded(room);
+
+      conn.send({
+        type: 'room:joined',
+        playerId,
+        state: room.state,
+        voiceMembers: Array.from(room.voiceMembers.values()),
+      });
+      broadcastState(room);
       return;
     }
 
@@ -465,7 +497,7 @@ function handleClientMessage(conn: ClientConn, msg: ClientMessage): void {
     const name = sanitizeName(msg.playerName, `Jugador ${humansCount + 1}`);
 
     const nextPlayers = room.state.players.map((p) => ({ ...p }));
-    const botIdx = nextPlayers.findIndex((p) => p.isBot);
+    const botIdx = findRejoinableBotSeatIndex(nextPlayers, playerId);
     if (botIdx !== -1) {
       nextPlayers[botIdx] = {
         ...nextPlayers[botIdx],

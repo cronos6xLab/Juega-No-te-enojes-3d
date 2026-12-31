@@ -21,6 +21,7 @@ import {
   getTrackLength,
   getValidMoves,
   kickPlayerInState,
+  rejoinPlayerInState,
   rollDiceInState,
 } from './engine';
 import {
@@ -587,5 +588,83 @@ test('multi-round rooms transition through round_over and only finish on the fin
   assert.equal(state.turnPhase, 'finished');
   assert.equal(state.roundWinners?.length, 3);
 });
+
+test('rejoinPlayerInState reclaims exact vacated seat mid-game, supports new-browser fallback, and rejects full or finished rooms', () => {
+  const players = createInitialPlayers(4, 4, 'Ana', 'host-1', true);
+  // Seat 1 is a human who left mid-game -> replaced by bot-left-p_guest12345678
+  players[1] = {
+    ...players[1],
+    id: 'bot-left-p_guest12345678',
+    name: 'Bot 2',
+    isBot: true,
+    captures: 2,
+    finishedCount: 1,
+  };
+  // Seat 2 is a human who was temporarily replaced by a bot via kick
+  players[2] = {
+    ...players[2],
+    id: 'bot-kicked-p_other9-abcd',
+    name: 'Bot 3',
+    isBot: true,
+  };
+
+  let state = createGameState({
+    roomCode: 'REJ01',
+    targetPlayerCount: 4,
+    players,
+    status: 'playing',
+  });
+  // Place seat 1's marble on track & meta and roll on their turn so validMoves exist
+  state = {
+    ...state,
+    currentPlayerIndex: 1,
+    marbles: state.marbles.map((m) => {
+      if (m.playerId === 'bot-left-p_guest12345678' && m.marbleIndex === 0) {
+        return { ...m, zone: 'track', index: 19 };
+      }
+      if (m.playerId === 'bot-left-p_guest12345678' && m.marbleIndex === 1) {
+        return { ...m, zone: 'meta', index: 4 };
+      }
+      return m;
+    }),
+  };
+  state = rollDiceInState(state, 6);
+  assert.equal(state.turnPhase, 'choosing_move');
+  assert.ok(state.validMoves.length > 0);
+
+  // 1. Exact returning player reclaims their exact seat (seat 1), preserving marbles, stats, and validMoves!
+  const rejoined = rejoinPlayerInState(state, 'p_guest12345678', 'Carlos');
+  assert.ok(rejoined, 'Returning player should reclaim exact vacated seat');
+  assert.equal(rejoined.reclaimedSeatIndex, 1);
+  assert.equal(rejoined.replacedBotId, 'bot-left-p_guest12345678');
+  assert.equal(rejoined.state.players[1].id, 'p_guest12345678');
+  assert.equal(rejoined.state.players[1].name, 'Carlos');
+  assert.equal(rejoined.state.players[1].isBot, false);
+  assert.equal(rejoined.state.players[1].captures, 2);
+  assert.equal(rejoined.state.players[1].finishedCount, 1);
+  assert.equal(rejoined.state.statusMessage, 'Carlos volvió a la sala');
+
+  // Rejoined player can immediately execute one of the pending validMoves from choosing_move!
+  const afterMove = applyMoveInState(rejoined.state, rejoined.state.validMoves[0].id);
+  assert.equal(afterMove.players[1].id, 'p_guest12345678');
+  assert.equal(afterMove.turnPhase, 'waiting_roll');
+
+  // 2. Different browser / new seat ID falls back to remaining bot seats cleanly
+  const differentBrowser = rejoinPlayerInState(rejoined.state, 'p_newdevice999', 'Sofía');
+  assert.ok(differentBrowser, 'Player on a new browser should reclaim an open bot seat');
+  assert.equal(differentBrowser.state.players[differentBrowser.reclaimedSeatIndex].id, 'p_newdevice999');
+  assert.equal(differentBrowser.state.players[differentBrowser.reclaimedSeatIndex].isBot, false);
+
+  // 3. Fill the last remaining bot seat -> next join attempt must return null (room full)
+  const lastSeat = rejoinPlayerInState(differentBrowser.state, 'p_fourthplayer', 'Luis');
+  assert.ok(lastSeat);
+  assert.equal(lastSeat.state.players.every((p) => !p.isBot), true);
+  assert.equal(rejoinPlayerInState(lastSeat.state, 'p_fifthplayer', 'Extra'), null);
+
+  // 4. Finished rooms reject rejoin
+  const finishedState = { ...state, status: 'finished' as const };
+  assert.equal(rejoinPlayerInState(finishedState, 'p_guest12345678', 'Carlos'), null);
+});
+
 
 
