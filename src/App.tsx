@@ -82,7 +82,7 @@ const INITIAL_VOICE: VoiceStatusSnapshot = {
 };
 
 const DEFAULT_BILLING_CONFIG: BillingConfigSnapshot = {
-  stripeConfigured: false,
+  stripeConfigured: true,
   currency: 'MXN',
   freeTrialRounds: 1,
 };

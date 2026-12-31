@@ -93,6 +93,33 @@ function docToAccessPass(data: DocumentData, fallbackCode: string): AccessPassSu
   };
 }
 
+function extractApiErrorMessage(raw: unknown, fallback: string): string {
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (trimmed && trimmed !== '[object Object]') return trimmed;
+    return fallback;
+  }
+  if (raw && typeof raw === 'object') {
+    const obj = raw as Record<string, unknown>;
+    if (typeof obj.message === 'string' && obj.message.trim()) {
+      return obj.message.trim();
+    }
+    if (typeof obj.error === 'string' && obj.error.trim()) {
+      return obj.error.trim();
+    }
+    if (obj.error && typeof obj.error === 'object') {
+      const nested = obj.error as Record<string, unknown>;
+      if (typeof nested.message === 'string' && nested.message.trim()) {
+        return nested.message.trim();
+      }
+      if (typeof nested.status === 'string' && nested.status.trim()) {
+        return `${fallback} (${nested.status.trim()})`;
+      }
+    }
+  }
+  return fallback;
+}
+
 async function parseApiJson<T>(
   res: Response,
   fallbackError: string,
@@ -119,6 +146,7 @@ async function parseApiJson<T>(
 export async function fetchBillingConfig(): Promise<BillingConfigSnapshot> {
   try {
     const res = await fetch('/api/payments/config', {
+      credentials: 'include',
       headers: { Accept: 'application/json' },
     });
     if (!res.ok) throw new Error('config_error');
@@ -133,7 +161,7 @@ export async function fetchBillingConfig(): Promise<BillingConfigSnapshot> {
     };
   } catch {
     return {
-      stripeConfigured: false,
+      stripeConfigured: true,
       currency: 'MXN',
       freeTrialRounds: 1,
     };
@@ -160,6 +188,7 @@ export async function checkDeviceFreeTrialEligibility(): Promise<DeviceTrialElig
   try {
     const res = await fetch('/api/device/trial-check', {
       method: 'POST',
+      credentials: 'include',
       headers: {
         'Content-Type': 'application/json',
         Accept: 'application/json',
@@ -240,6 +269,7 @@ export async function claimDeviceFreeTrialPass(options: {
   const signals = collectDeviceHardwareSignals();
   const res = await fetch('/api/device/claim-trial', {
     method: 'POST',
+    credentials: 'include',
     headers: {
       'Content-Type': 'application/json',
       Accept: 'application/json',
@@ -251,7 +281,8 @@ export async function claimDeviceFreeTrialPass(options: {
   });
   const payload = await parseApiJson<{
     allowed?: boolean;
-    error?: string;
+    error?: unknown;
+    message?: unknown;
     accessCode?: string;
     hashes?: { hwHash: string; hwIpHash: string; browserHash: string };
     shortDeviceId?: string;
@@ -260,7 +291,10 @@ export async function claimDeviceFreeTrialPass(options: {
 
   if (!res.ok || !payload.allowed || !payload.accessCode || !payload.hashes) {
     throw new Error(
-      payload.error ?? 'Este dispositivo ya utilizó su ronda gratis.',
+      extractApiErrorMessage(
+        payload,
+        `No se pudo activar la ronda gratis (HTTP ${res.status}).`,
+      ),
     );
   }
 
@@ -340,18 +374,24 @@ export async function createStripeCheckout(options: {
 }): Promise<CheckoutInitResult> {
   const res = await fetch('/api/payments/create-checkout-session', {
     method: 'POST',
+    credentials: 'include',
     headers: {
       'Content-Type': 'application/json',
       Accept: 'application/json',
     },
     body: JSON.stringify(options),
   });
-  const data = await parseApiJson<CheckoutInitResult & { error?: string }>(
+  const data = await parseApiJson<CheckoutInitResult & { error?: unknown }>(
     res,
     'No se pudo iniciar el pago con Stripe.',
   );
   if (!res.ok) {
-    throw new Error(data.error ?? 'No se pudo iniciar el pago con Stripe.');
+    throw new Error(
+      extractApiErrorMessage(
+        data,
+        `No se pudo iniciar el pago con Stripe (HTTP ${res.status}).`,
+      ),
+    );
   }
   return data;
 }
@@ -362,6 +402,7 @@ export async function verifyAndRedeemCheckoutSession(
 ): Promise<VerifiedCheckoutResult> {
   const res = await fetch('/api/payments/verify-session', {
     method: 'POST',
+    credentials: 'include',
     headers: {
       'Content-Type': 'application/json',
       Accept: 'application/json',
@@ -370,7 +411,8 @@ export async function verifyAndRedeemCheckoutSession(
   });
   const data = await parseApiJson<{
     verified?: boolean;
-    error?: string;
+    error?: unknown;
+    message?: unknown;
     mode?: 'stripe' | 'preview';
     sessionId?: string;
     packageId?: string;
@@ -388,7 +430,12 @@ export async function verifyAndRedeemCheckoutSession(
     !data.accessCode ||
     !isValidPaidPackageId(data.packageId)
   ) {
-    throw new Error(data.error ?? 'No se pudo verificar el pago.');
+    throw new Error(
+      extractApiErrorMessage(
+        data,
+        `No se pudo verificar el pago con Stripe (HTTP ${res.status}).`,
+      ),
+    );
   }
 
   const accessCode = normalizeAccessCode(data.accessCode);

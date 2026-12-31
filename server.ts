@@ -40,8 +40,12 @@ import type {
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const STRIPE_SECRET_KEY = (process.env.STRIPE_SECRET_KEY ?? '').trim();
-const STRIPE_WEBHOOK_SECRET = (process.env.STRIPE_WEBHOOK_SECRET ?? '').trim();
+const STRIPE_SECRET_KEY = (process.env.STRIPE_SECRET_KEY ?? '')
+  .trim()
+  .replace(/^["']|["']$/g, '');
+const STRIPE_WEBHOOK_SECRET = (process.env.STRIPE_WEBHOOK_SECRET ?? '')
+  .trim()
+  .replace(/^["']|["']$/g, '');
 const stripeClient = STRIPE_SECRET_KEY
   ? new Stripe(STRIPE_SECRET_KEY)
   : null;
@@ -140,13 +144,17 @@ function resolveSafeBaseUrl(req: express.Request): string {
       // fall through
     }
   }
-  const host = req.headers['x-forwarded-host'] || req.headers.host || 'localhost:3000';
+  const rawHost =
+    req.headers['x-forwarded-host'] || req.headers.host || 'localhost:3000';
+  const firstHost = Array.isArray(rawHost)
+    ? rawHost[0]
+    : String(rawHost).split(',')[0].trim();
   const proto =
     (typeof req.headers['x-forwarded-proto'] === 'string'
       ? req.headers['x-forwarded-proto'].split(',')[0].trim()
       : req.protocol) || 'http';
   const safeProto = proto === 'https' ? 'https' : 'http';
-  const safeHost = String(host).replace(/[^a-zA-Z0-9.\-:]/g, '');
+  const safeHost = String(firstHost).replace(/[^a-zA-Z0-9.\-:]/g, '');
   return `${safeProto}://${safeHost || 'localhost:3000'}`;
 }
 
@@ -989,7 +997,7 @@ async function startServer() {
       accessCode,
       order,
       message:
-        'Stripe aún no tiene STRIPE_SECRET_KEY configurada en el servidor. Configúrala en Settings → Secrets para aceptar cobros reales en MXN.',
+        'Stripe aún no está conectado en este servidor. Verifica tus claves en Secrets y vuelve a publicar la app.',
     });
   });
 

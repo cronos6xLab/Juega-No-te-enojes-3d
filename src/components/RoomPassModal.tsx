@@ -70,6 +70,35 @@ interface RoomPassModalProps {
 
 const CREDIT_TIERS: RoomTierId[] = ['free', 'pack3', 'pack6', 'pack15'];
 
+function formatModalError(err: unknown, fallback: string): string {
+  const fromObj = (val: unknown): string | null => {
+    if (typeof val === 'string') {
+      const t = val.trim();
+      if (!t || t === '[object Object]') return null;
+      if (t.startsWith('{') && t.endsWith('}')) {
+        try {
+          const parsed = JSON.parse(t) as Record<string, unknown>;
+          return fromObj(parsed.message ?? parsed.error) ?? null;
+        } catch {
+          return t;
+        }
+      }
+      return t;
+    }
+    if (val && typeof val === 'object') {
+      const obj = val as Record<string, unknown>;
+      return (
+        fromObj(obj.message) ??
+        fromObj(obj.error) ??
+        fromObj(obj.statusText) ??
+        null
+      );
+    }
+    return null;
+  };
+  return fromObj(err) ?? fallback;
+}
+
 export function RoomPassModal({
   initialTab = 'store',
   playerName,
@@ -136,7 +165,7 @@ export function RoomPassModal({
       await onClaimFreeRound();
     } catch (err) {
       setErrorMsg(
-        err instanceof Error ? err.message : 'No se pudo activar la ronda gratis.',
+        formatModalError(err, 'No se pudo activar la ronda gratis.'),
       );
     } finally {
       setBusyAction(null);
@@ -160,15 +189,17 @@ export function RoomPassModal({
         });
       } else if (result.mode === 'unconfigured') {
         setErrorMsg(
-          result.message ??
-            'Stripe no tiene configurada la clave secreta en el servidor.',
+          formatModalError(
+            result.message,
+            'Stripe aún no está activo en este servidor. Verifica la clave secreta y vuelve a publicar.',
+          ),
         );
       } else {
         setPendingStripeCheckout(null);
       }
     } catch (err) {
       setErrorMsg(
-        err instanceof Error ? err.message : 'No se pudo completar el cobro.',
+        formatModalError(err, 'No se pudo iniciar el pago con Stripe.'),
       );
     } finally {
       setBusyAction(null);
@@ -184,9 +215,7 @@ export function RoomPassModal({
       setPendingStripeCheckout(null);
     } catch (err) {
       setErrorMsg(
-        err instanceof Error
-          ? err.message
-          : 'El pago aún no aparece confirmado en Stripe.',
+        formatModalError(err, 'El pago aún no aparece confirmado en Stripe.'),
       );
     } finally {
       setBusyAction(null);
@@ -199,9 +228,7 @@ export function RoomPassModal({
     try {
       await onCreateRoomFromCredit(tier);
     } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : 'No se pudo crear la sala.',
-      );
+      setErrorMsg(formatModalError(err, 'No se pudo crear la sala.'));
     } finally {
       setBusyAction(null);
     }
@@ -226,9 +253,7 @@ export function RoomPassModal({
         setCodeInput('');
       }
     } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : 'No se pudo consultar el código.',
-      );
+      setErrorMsg(formatModalError(err, 'No se pudo consultar el código.'));
     } finally {
       setBusyAction(null);
     }
@@ -660,7 +685,7 @@ export function RoomPassModal({
                           href={pendingStripeCheckout.checkoutUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="flex-1 h-10 px-4 rounded-xl bg-stone-900 text-white text-xs font-semibold hover:bg-stone-800 transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap"
+                          className="w-full sm:flex-1 h-11 sm:h-10 px-4 rounded-xl bg-stone-900 text-white text-xs font-semibold hover:bg-stone-800 transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap"
                         >
                           <ExternalLink className="w-3.5 h-3.5" />
                           Abrir Stripe Checkout
@@ -669,7 +694,7 @@ export function RoomPassModal({
                           type="button"
                           disabled={isBusy}
                           onClick={() => void handleVerifyPending()}
-                          className="h-10 px-4 rounded-xl bg-white border border-stone-300 text-stone-900 text-xs font-semibold hover:bg-stone-100 transition-colors flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-60"
+                          className="w-full sm:w-auto h-11 sm:h-10 px-4 rounded-xl bg-white border border-stone-300 text-stone-900 text-xs font-semibold hover:bg-stone-100 transition-colors flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-60"
                         >
                           <RefreshCw
                             className={`w-3.5 h-3.5 ${
@@ -680,7 +705,7 @@ export function RoomPassModal({
                         </button>
                       </div>
                     </div>
-                  ) : billingConfig.stripeConfigured ? (
+                  ) : (
                     <button
                       type="button"
                       data-testid="pay-stripe-btn"
@@ -693,29 +718,6 @@ export function RoomPassModal({
                         ? 'Preparando pago en Stripe…'
                         : `Pagar ${formatMxn(order.totalMxn)} con Stripe`}
                     </button>
-                  ) : (
-                    <div className="space-y-2">
-                      <button
-                        type="button"
-                        data-testid="pay-preview-btn"
-                        disabled={isBusy}
-                        onClick={() => void handleCheckout(true)}
-                        className="w-full h-11 px-4 rounded-xl bg-stone-900 text-white text-sm font-semibold hover:bg-stone-800 active:scale-[0.99] transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 whitespace-nowrap"
-                      >
-                        <CreditCard className="w-4 h-4" />
-                        {busyAction === 'checkout'
-                          ? 'Procesando compra de prueba…'
-                          : `Pagar ${formatMxn(order.totalMxn)} (prueba Stripe)`}
-                      </button>
-                      <p className="text-[11px] text-stone-500 leading-snug">
-                        Entorno de vista previa sin{' '}
-                        <code className="font-mono text-[10px] text-stone-700">
-                          STRIPE_SECRET_KEY
-                        </code>
-                        . Al agregar tu clave de Stripe en los secretos del proyecto se
-                        activará Stripe Checkout real automáticamente.
-                      </p>
-                    </div>
                   )}
                 </div>
               </section>
@@ -878,7 +880,7 @@ export function RoomPassModal({
                             {p.roundsPerRoom} rondas
                           </span>
                           <span className="block text-[11px] text-stone-500">
-                            {p.mode === 'stripe' ? 'Stripe' : 'Prueba Stripe'} ·{' '}
+                            Stripe ·{' '}
                             {new Date(p.purchasedAtMs).toLocaleDateString('es-MX', {
                               day: '2-digit',
                               month: 'short',
