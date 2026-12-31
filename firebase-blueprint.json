@@ -1,0 +1,365 @@
+{
+  "entities": {
+    "Room": {
+      "title": "Online Game Room",
+      "description": "An active multiplayer No te Enojes 3D room identified by a 5-character room code, containing lobby configuration, seat roster, marble positions, multi-round series state, and creator access link. Contains zero PII.",
+      "type": "object",
+      "properties": {
+        "roomCode": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^[A-Z0-9]{5}$",
+          "description": "Unique 5-character uppercase room invite code matching the document ID."
+        },
+        "roomName": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Optional short room display label."
+        },
+        "accessCode": {
+          "type": "string",
+          "maxLength": 16,
+          "description": "Creator access code (NTE-XXXX-XXXX) linking this room to its owner across devices."
+        },
+        "roomTier": {
+          "type": "string",
+          "enum": ["free", "pack3", "pack6", "pack15"],
+          "description": "Room package tier determining allowed rounds (immutable after creation)."
+        },
+        "totalRounds": {
+          "type": "integer",
+          "description": "Total playable rounds purchased for this room (1, 3, 6, or 15; immutable after creation)."
+        },
+        "currentRound": {
+          "type": "integer",
+          "description": "Current active round number (1..totalRounds)."
+        },
+        "roundWinners": {
+          "type": "array",
+          "description": "Bounded list (0..15) of completed round winner summaries."
+        },
+        "hostUid": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "description": "Seat ID of the current room host."
+        },
+        "memberUids": {
+          "type": "array",
+          "description": "Strictly bounded array (1..8) of seat IDs for human members currently seated in the room."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["lobby", "playing", "finished"],
+          "description": "Lifecycle state of the room. 'finished' is terminal and immutable."
+        },
+        "targetPlayerCount": {
+          "type": "integer",
+          "description": "Target seat count (2..8)."
+        },
+        "boardArmsMode": {
+          "type": "string",
+          "enum": ["auto", "3", "4", "5", "6", "8"],
+          "description": "Board geometry mode: automatic from player count or manually chosen arm count."
+        },
+        "boardArms": {
+          "type": "integer",
+          "enum": [3, 4, 5, 6, 8],
+          "description": "Resolved 3D board arm count."
+        },
+        "boardFinish": {
+          "type": "string",
+          "enum": ["birch", "acrylic", "walnut", "slate", "emerald", "cobalt", "terracotta"],
+          "description": "Selected 3D surface material finish."
+        },
+        "rules": {
+          "type": "object",
+          "description": "Boolean game rules map: centerShortcut, safeStart, bonusOnCapture."
+        },
+        "players": {
+          "type": "array",
+          "description": "Bounded list (2..8) of player seat maps."
+        },
+        "marbles": {
+          "type": "array",
+          "description": "Bounded list (10..40) of marble position maps."
+        },
+        "currentPlayerIndex": {
+          "type": "integer",
+          "description": "Zero-based index into players for the currently active turn."
+        },
+        "turnPhase": {
+          "type": "string",
+          "enum": ["waiting_roll", "rolling", "choosing_move", "round_over", "finished"],
+          "description": "Current turn or round-completion sub-phase."
+        },
+        "diceValue": {
+          "type": "integer",
+          "description": "Current rolled die face value (1..6)."
+        },
+        "diceRollSeq": {
+          "type": "integer",
+          "description": "Monotonic dice roll counter for triggering 3D roll animations."
+        },
+        "consecutiveSixes": {
+          "type": "integer",
+          "description": "Consecutive 6 rolls in the active turn (0..3)."
+        },
+        "validMoves": {
+          "type": "array",
+          "description": "Bounded list (0..40) of legal MoveOption maps for the current roll."
+        },
+        "lastMove": {
+          "type": "object",
+          "description": "Nullable map describing the most recent move and optional capture animation."
+        },
+        "winnerId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Nullable player ID of the round or final match winner."
+        },
+        "turnCount": {
+          "type": "integer",
+          "description": "Total elapsed turn counter in the current round (>= 1)."
+        },
+        "statusMessage": {
+          "type": "string",
+          "maxLength": 180,
+          "description": "Short Spanish status banner text shown in HUD."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of room creation (immutable)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest state update."
+        }
+      },
+      "required": [
+        "roomCode",
+        "hostUid",
+        "memberUids",
+        "status",
+        "targetPlayerCount",
+        "boardArmsMode",
+        "boardArms",
+        "boardFinish",
+        "rules",
+        "players",
+        "marbles",
+        "currentPlayerIndex",
+        "turnPhase",
+        "diceValue",
+        "diceRollSeq",
+        "consecutiveSixes",
+        "validMoves",
+        "lastMove",
+        "winnerId",
+        "turnCount",
+        "statusMessage",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "VoiceMember": {
+      "title": "Voice Chat Roster Entry",
+      "description": "Presence and mute state for a seated room member currently connected to WebRTC voice chat.",
+      "type": "object",
+      "properties": {
+        "roomCode": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^[A-Z0-9]{5}$",
+          "description": "Parent room code matching the subcollection path."
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "description": "Seat ID of the voice participant matching the document ID."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30,
+          "description": "Short in-game display name."
+        },
+        "muted": {
+          "type": "boolean",
+          "description": "Whether the participant's microphone is muted."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest voice state update."
+        }
+      },
+      "required": ["roomCode", "uid", "name", "muted", "updatedAt"]
+    },
+    "RtcSignal": {
+      "title": "WebRTC Signaling Message",
+      "description": "Ephemeral peer-to-peer WebRTC SDP offer/answer or ICE candidate exchanged between two seated room members.",
+      "type": "object",
+      "properties": {
+        "roomCode": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^[A-Z0-9]{5}$",
+          "description": "Parent room code matching the subcollection path."
+        },
+        "fromUid": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "description": "Sender seat ID."
+        },
+        "toUid": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "description": "Recipient seat ID."
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["offer", "answer", "ice"],
+          "description": "WebRTC signaling payload type."
+        },
+        "payload": {
+          "type": "object",
+          "description": "Structured native map containing SDP or ICE candidate."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of signal creation."
+        }
+      },
+      "required": ["roomCode", "fromUid", "toUid", "kind", "payload", "createdAt"]
+    },
+    "AccessPass": {
+      "title": "Creator Access Pass",
+      "description": "Portable cross-device room pass keyed by a high-entropy creator access code (NTE-XXXX-XXXX) holding purchased room credits, active room codes, and idempotent Stripe session receipts. Zero PII stored.",
+      "type": "object",
+      "properties": {
+        "accessCode": {
+          "type": "string",
+          "minLength": 13,
+          "maxLength": 13,
+          "pattern": "^NTE-[A-Z2-9]{4}-[A-Z2-9]{4}$",
+          "description": "Unique creator access code matching the document ID."
+        },
+        "ownerName": {
+          "type": "string",
+          "maxLength": 24,
+          "description": "Short display nickname for the creator."
+        },
+        "credits": {
+          "type": "object",
+          "description": "Available room credits map: free (0..1), pack3 (0..200), pack6 (0..200), pack15 (0..200)."
+        },
+        "roomCodes": {
+          "type": "array",
+          "description": "Bounded list (0..50) of 5-character room codes created with this pass."
+        },
+        "redeemedSessions": {
+          "type": "array",
+          "description": "Bounded list (0..50) of verified Stripe/preview checkout session IDs for idempotency."
+        },
+        "purchases": {
+          "type": "array",
+          "description": "Bounded list (0..50) of purchase receipt summary maps."
+        },
+        "lastReceiptSig": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Server HMAC verification tag for the latest credit grant."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of pass creation (immutable)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest pass update."
+        }
+      },
+      "required": [
+        "accessCode",
+        "ownerName",
+        "credits",
+        "roomCodes",
+        "redeemedSessions",
+        "purchases",
+        "lastReceiptSig",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DeviceTrial": {
+      "title": "Device Free Trial Registry",
+      "description": "Immutable record keyed by SHA-256 hardware/network device fingerprint hash preventing cross-browser and cross-account reuse of the 1 free round.",
+      "type": "object",
+      "properties": {
+        "deviceHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$",
+          "description": "SHA-256 hex digest matching the document ID."
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["hw", "hwip", "browser"],
+          "description": "Fingerprint layer recorded."
+        },
+        "used": {
+          "type": "boolean",
+          "description": "Always true once claimed."
+        },
+        "accessCode": {
+          "type": "string",
+          "minLength": 13,
+          "maxLength": 13,
+          "pattern": "^NTE-[A-Z2-9]{4}-[A-Z2-9]{4}$",
+          "description": "Creator access code that claimed this device's free trial."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of trial claim (immutable)."
+        }
+      },
+      "required": ["deviceHash", "kind", "used", "accessCode", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/rooms/{roomCode}": {
+      "schema": { "$ref": "#/entities/Room" },
+      "description": "Active multiplayer game rooms keyed by 5-character uppercase room code."
+    },
+    "/rooms/{roomCode}/voice/{memberUid}": {
+      "schema": { "$ref": "#/entities/VoiceMember" },
+      "description": "Active voice chat roster entries scoped to a parent game room."
+    },
+    "/rooms/{roomCode}/signals/{signalId}": {
+      "schema": { "$ref": "#/entities/RtcSignal" },
+      "description": "Ephemeral WebRTC offer/answer/ICE signaling envelopes scoped to a parent game room."
+    },
+    "/accessPasses/{accessCode}": {
+      "schema": { "$ref": "#/entities/AccessPass" },
+      "description": "Creator access passes storing purchased room credits and room lists keyed by 13-character creator access code."
+    },
+    "/deviceTrials/{deviceHash}": {
+      "schema": { "$ref": "#/entities/DeviceTrial" },
+      "description": "Immutable device hardware/network fingerprint hashes enforcing one free round per physical device."
+    }
+  }
+}
