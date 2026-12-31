@@ -1229,6 +1229,11 @@ async function startServer() {
     res.json({ ok: true });
   });
 
+  // Never let unmatched /api/* requests fall through to HTML SPA fallback
+  app.all('/api/*', (_req, res) => {
+    res.status(404).json({ error: 'Endpoint de API no encontrado.' });
+  });
+
   // --- Native WebSocket Real-Time Transport ---
   wss.on('connection', (ws) => {
     const conn: ClientConn = {

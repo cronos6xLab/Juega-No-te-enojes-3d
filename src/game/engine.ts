@@ -1,7 +1,7 @@
 import {
   assignArmsForPlayers,
   resolveBoardArms,
-} from './boardGeometry';
+} from './boardGeometry.ts';
 import type {
   BoardArms,
   BoardFinish,
@@ -11,14 +11,14 @@ import type {
   MarbleState,
   MoveOption,
   PlayerState,
-} from './types';
+} from './types.ts';
 import {
   COLOR_ORDER,
   HOLES_PER_ARM,
   MARBLES_PER_PLAYER,
   normalizeHexColor,
   sanitizeRoomName,
-} from './types';
+} from './types.ts';
 
 export const DEFAULT_RULES: GameRulesConfig = {
   centerShortcut: true,

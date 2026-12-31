@@ -1,5 +1,5 @@
-import type { BoardArms, MarbleZone } from './types';
-import { HOLES_PER_ARM, MARBLES_PER_PLAYER } from './types';
+import type { BoardArms, MarbleZone } from './types.ts';
+import { HOLES_PER_ARM, MARBLES_PER_PLAYER } from './types.ts';
 
 export interface Point2D {
   x: number;

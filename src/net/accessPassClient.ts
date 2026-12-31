@@ -93,11 +93,39 @@ function docToAccessPass(data: DocumentData, fallbackCode: string): AccessPassSu
   };
 }
 
+async function parseApiJson<T>(
+  res: Response,
+  fallbackError: string,
+): Promise<T> {
+  const rawText = await res.text();
+  const trimmed = rawText.trim();
+  if (!trimmed) {
+    throw new Error(
+      `El servidor de pagos no respondió (HTTP ${res.status}). Recarga la página o vuelve a intentarlo en unos segundos.`,
+    );
+  }
+  if (trimmed.startsWith('<')) {
+    throw new Error(
+      `No se pudo conectar con el servidor de pagos (HTTP ${res.status}). Si estás en un enlace compartido, vuelve a publicar la app y recarga.`,
+    );
+  }
+  try {
+    return JSON.parse(trimmed) as T;
+  } catch {
+    throw new Error(fallbackError);
+  }
+}
+
 export async function fetchBillingConfig(): Promise<BillingConfigSnapshot> {
   try {
-    const res = await fetch('/api/payments/config');
+    const res = await fetch('/api/payments/config', {
+      headers: { Accept: 'application/json' },
+    });
     if (!res.ok) throw new Error('config_error');
-    const data = (await res.json()) as Partial<BillingConfigSnapshot>;
+    const data = await parseApiJson<Partial<BillingConfigSnapshot>>(
+      res,
+      'No se pudo leer la configuración de pagos.',
+    );
     return {
       stripeConfigured: Boolean(data.stripeConfigured),
       currency: 'MXN',
@@ -132,11 +160,17 @@ export async function checkDeviceFreeTrialEligibility(): Promise<DeviceTrialElig
   try {
     const res = await fetch('/api/device/trial-check', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
       body: JSON.stringify({ signals }),
     });
     if (res.ok) {
-      serverData = (await res.json()) as TrialCheckResponse;
+      serverData = await parseApiJson<TrialCheckResponse>(
+        res,
+        'Respuesta inválida al verificar el dispositivo.',
+      );
     }
   } catch {
     // Continue with Firestore/local check if offline
@@ -206,20 +240,23 @@ export async function claimDeviceFreeTrialPass(options: {
   const signals = collectDeviceHardwareSignals();
   const res = await fetch('/api/device/claim-trial', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
     body: JSON.stringify({
       signals,
       accessCode: options.existingAccessCode ?? '',
     }),
   });
-  const payload = (await res.json()) as {
+  const payload = await parseApiJson<{
     allowed?: boolean;
     error?: string;
     accessCode?: string;
     hashes?: { hwHash: string; hwIpHash: string; browserHash: string };
     shortDeviceId?: string;
     claimSig?: string;
-  };
+  }>(res, 'No se pudo activar la ronda gratis en el servidor.');
 
   if (!res.ok || !payload.allowed || !payload.accessCode || !payload.hashes) {
     throw new Error(
@@ -303,10 +340,16 @@ export async function createStripeCheckout(options: {
 }): Promise<CheckoutInitResult> {
   const res = await fetch('/api/payments/create-checkout-session', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
     body: JSON.stringify(options),
   });
-  const data = (await res.json()) as CheckoutInitResult & { error?: string };
+  const data = await parseApiJson<CheckoutInitResult & { error?: string }>(
+    res,
+    'No se pudo iniciar el pago con Stripe.',
+  );
   if (!res.ok) {
     throw new Error(data.error ?? 'No se pudo iniciar el pago con Stripe.');
   }
@@ -319,10 +362,13 @@ export async function verifyAndRedeemCheckoutSession(
 ): Promise<VerifiedCheckoutResult> {
   const res = await fetch('/api/payments/verify-session', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
     body: JSON.stringify({ sessionId }),
   });
-  const data = (await res.json()) as {
+  const data = await parseApiJson<{
     verified?: boolean;
     error?: string;
     mode?: 'stripe' | 'preview';
@@ -334,7 +380,7 @@ export async function verifyAndRedeemCheckoutSession(
     accessCode?: string;
     roomName?: string;
     receiptSig?: string;
-  };
+  }>(res, 'No se pudo verificar el pago.');
 
   if (
     !res.ok ||

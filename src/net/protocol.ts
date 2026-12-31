@@ -4,7 +4,7 @@ import type {
   GameRulesConfig,
   GameState,
   MarbleColorId,
-} from '../game/types';
+} from '../game/types.ts';
 
 export type ClientMessage =
   | {

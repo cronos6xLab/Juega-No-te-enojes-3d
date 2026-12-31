@@ -589,6 +589,7 @@ export default function App() {
       setRoomError(null);
       setRoomPassModalTab(tab);
       setShowRoomPassModal(true);
+      void fetchBillingConfig().then(setBillingConfig);
       void refreshTrialEligibility();
       if (activeAccessCodeRef.current) {
         void fetchAccessPass(activeAccessCodeRef.current).then((pass) => {
